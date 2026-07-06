@@ -46,7 +46,7 @@ export const BacklogSidebar: React.FC<BacklogSidebarProps> = ({
 
   return (
     <div
-      className="w-80 max-w-80 bg-white/5 rounded-xl border border-white/20 p-4"
+      className="w-full lg:w-80 bg-white/5 rounded-xl border border-white/20 p-4"
       style={{
         backdropFilter: 'blur(12px)',
         WebkitBackdropFilter: 'blur(12px)',
@@ -57,9 +57,9 @@ export const BacklogSidebar: React.FC<BacklogSidebarProps> = ({
         <button
           aria-label={`Add ${level} backlog item`}
           onClick={() => onAddEvent(level)}
-          className="p-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors"
+          className="flex items-center justify-center min-h-[44px] min-w-[44px] bg-white/10 hover:bg-white/20 active:bg-white/25 rounded-lg transition-colors touch-manipulation"
         >
-          <Plus className="w-4 h-4 text-white" />
+          <Plus className="w-5 h-5 text-white" />
         </button>
       </div>
 
@@ -69,7 +69,7 @@ export const BacklogSidebar: React.FC<BacklogSidebarProps> = ({
             ref={provided.innerRef}
             {...provided.droppableProps}
             className={`
-              min-h-[300px] p-3 rounded-lg transition-colors
+              min-h-[140px] lg:min-h-[300px] p-3 rounded-lg transition-colors
               ${snapshot.isDraggingOver
                 ? 'bg-white/20 border-2 border-dashed border-white/40'
                 : 'bg-white/5'
@@ -77,10 +77,9 @@ export const BacklogSidebar: React.FC<BacklogSidebarProps> = ({
             `}
           >
             {events.length === 0 && inheritedEvents.length === 0 ? (
-              <div className="text-center text-white/50 py-8">
-                <Calendar className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                <p className="text-sm">No events yet</p>
-                <p className="text-xs">Drag events here or click + to add</p>
+              <div className="text-center text-white/30 py-8 pointer-events-none select-none">
+                <Calendar className="w-6 h-6 mx-auto mb-2 opacity-40" />
+                <p className="text-xs">Nothing here yet — tap + to add</p>
               </div>
             ) : (
               <>

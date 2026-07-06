@@ -1,6 +1,7 @@
 import React from 'react';
 import { Droppable, Draggable } from '@hello-pangea/dnd';
 import { format, isToday } from 'date-fns';
+import { Plus } from 'lucide-react';
 import { GlassCard } from './GlassCard';
 import { useCalendarStore } from '../store/useCalendarStore';
 import { eventsForDay } from '../lib/eventQueries';
@@ -10,9 +11,10 @@ import { Event } from '../types';
 interface DayViewProps {
   currentDate: Date;
   onEditEvent: (event: Event) => void;
+  onAddOnDay: (day: Date) => void;
 }
 
-export const DayView: React.FC<DayViewProps> = ({ currentDate, onEditEvent }) => {
+export const DayView: React.FC<DayViewProps> = ({ currentDate, onEditEvent, onAddOnDay }) => {
   const events = useCalendarStore((state) => state.events);
   const dayEvents = eventsForDay(events, currentDate);
   const isCurrentDay = isToday(currentDate);
@@ -33,18 +35,28 @@ export const DayView: React.FC<DayViewProps> = ({ currentDate, onEditEvent }) =>
             <div className="flex flex-col h-full">
               <div
                 className={`
-                  text-center mb-6
+                  text-center mb-6 select-none
                   ${isCurrentDay ? 'text-blue-200' : 'text-white'}
                 `}
               >
-                <h2 className="text-2xl font-bold">
+                <h2 className="text-xl md:text-2xl font-bold">
                   {format(currentDate, 'EEEE, MMMM d, yyyy')}
                 </h2>
-                {isCurrentDay && (
-                  <span className="px-3 py-1 bg-blue-500/30 text-blue-200 text-sm rounded-full mt-2 inline-block">
-                    Today
-                  </span>
-                )}
+                <div className="flex items-center justify-center gap-2 mt-2">
+                  {isCurrentDay && (
+                    <span className="px-3 py-1 bg-blue-500/30 text-blue-200 text-sm rounded-full">
+                      Today
+                    </span>
+                  )}
+                  <button
+                    aria-label={`Add event on ${format(currentDate, 'MMM d')}`}
+                    onClick={() => onAddOnDay(currentDate)}
+                    className="flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 bg-white/10 hover:bg-white/20 active:bg-white/25 rounded-full text-sm text-white/80 transition-colors touch-manipulation"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Add event
+                  </button>
+                </div>
               </div>
 
               <div className="flex-1 space-y-2">
@@ -81,9 +93,8 @@ export const DayView: React.FC<DayViewProps> = ({ currentDate, onEditEvent }) =>
                 ))}
 
                 {dayEvents.length === 0 && (
-                  <div className="text-center text-white/40 py-8">
-                    <div className="text-lg mb-2">No events scheduled</div>
-                    <div className="text-sm">Drop events here to schedule them for this day</div>
+                  <div className="text-center text-white/30 py-8 select-none pointer-events-none">
+                    <div className="text-sm">No events scheduled</div>
                   </div>
                 )}
               </div>

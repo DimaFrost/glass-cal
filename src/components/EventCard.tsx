@@ -89,9 +89,9 @@ export const EventCard: React.FC<EventCardProps> = ({
                 e.stopPropagation();
                 onEdit(event);
               }}
-              className="p-1 hover:bg-white/20 rounded transition-colors"
+              className="flex items-center justify-center w-8 h-8 hover:bg-white/20 active:bg-white/25 rounded-md transition-colors touch-manipulation"
             >
-              <Pencil className="w-3 h-3 text-white/60" />
+              <Pencil className="w-3.5 h-3.5 text-white/60" />
             </button>
           )}
           {onDelete && (
@@ -101,9 +101,9 @@ export const EventCard: React.FC<EventCardProps> = ({
                 e.stopPropagation();
                 onDelete(event);
               }}
-              className="p-1 hover:bg-red-500/30 rounded transition-colors"
+              className="flex items-center justify-center w-8 h-8 hover:bg-red-500/30 active:bg-red-500/40 rounded-md transition-colors touch-manipulation"
             >
-              <Trash2 className="w-3 h-3 text-white/60" />
+              <Trash2 className="w-3.5 h-3.5 text-white/60" />
             </button>
           )}
         </div>

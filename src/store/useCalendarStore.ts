@@ -15,6 +15,13 @@ interface CalendarState {
     level: BacklogLevel;
     date: Date;
   }) => void;
+  addScheduledEvent: (data: {
+    title: string;
+    description?: string;
+    date: Date;
+    startTime?: Date;
+    endTime?: Date;
+  }) => void;
   updateEvent: (
     id: string,
     updates: Partial<Omit<Event, 'id' | 'createdAt' | 'updatedAt'>>
@@ -89,6 +96,22 @@ export const useCalendarStore = create<CalendarState>()(
           backlogLevel: level,
           backlogSource: level,
           periodStart: periodStartOf(level, date),
+          createdAt: now,
+          updatedAt: now,
+        };
+        set((state) => ({ events: [...state.events, newEvent] }));
+      },
+
+      addScheduledEvent: ({ title, description, date, startTime, endTime }) => {
+        if (!isValid(date)) return;
+        const now = new Date();
+        const newEvent: Event = {
+          id: createId(),
+          title,
+          description,
+          assignedDate: startOfDay(date),
+          startTime,
+          endTime,
           createdAt: now,
           updatedAt: now,
         };

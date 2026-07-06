@@ -17,7 +17,8 @@ const SIDEBAR_DROP_PATTERN = /^sidebar-(year|month|week|day)$/;
 const CELL_DROP_PATTERN = /^cell-(day|week|month)-(\d{4}-\d{2}-\d{2})$/;
 
 type ModalState =
-  | { mode: 'create'; level: BacklogLevel }
+  | { mode: 'create-backlog'; level: BacklogLevel; date: Date }
+  | { mode: 'create-day'; day: Date }
   | { mode: 'edit'; event: Event }
   | null;
 
@@ -26,6 +27,7 @@ export const CalendarView: React.FC = () => {
   const viewType = useCalendarStore((state) => state.viewType);
   const selectedDate = useCalendarStore((state) => state.selectedDate);
   const addEvent = useCalendarStore((state) => state.addEvent);
+  const addScheduledEvent = useCalendarStore((state) => state.addScheduledEvent);
   const updateEvent = useCalendarStore((state) => state.updateEvent);
   const deleteEvent = useCalendarStore((state) => state.deleteEvent);
   const assignEventToDay = useCalendarStore((state) => state.assignEventToDay);
@@ -72,13 +74,15 @@ export const CalendarView: React.FC = () => {
 
   const handleModalSave = (values: EventFormValues) => {
     if (!modal) return;
-    if (modal.mode === 'create') {
+    if (modal.mode === 'create-backlog') {
       addEvent({
         title: values.title,
         description: values.description,
         level: modal.level,
-        date: selectedDate,
+        date: modal.date,
       });
+    } else if (modal.mode === 'create-day') {
+      addScheduledEvent({ ...values, date: modal.day });
     } else {
       updateEvent(modal.event.id, values);
     }
@@ -94,6 +98,18 @@ export const CalendarView: React.FC = () => {
   };
 
   const openEditModal = (event: Event) => setModal({ mode: 'edit', event });
+
+  // Tapping a period zooms into it — the progressive-refinement flow from the
+  // original concept (year -> month -> week -> day)
+  const zoomToDay = (date: Date) => {
+    setSelectedDate(date);
+    setViewType('day');
+  };
+
+  const zoomToMonth = (date: Date) => {
+    setSelectedDate(date);
+    setViewType('month');
+  };
 
   const sidebarEvents = backlogEvents(events, viewType, selectedDate);
   const sidebarInheritedEvents = inheritedBacklogEvents(events, viewType, selectedDate);
@@ -120,28 +136,37 @@ export const CalendarView: React.FC = () => {
         return (
           <YearView
             currentDate={selectedDate}
-            onDateClick={setSelectedDate}
+            onDateClick={zoomToMonth}
             onEditEvent={openEditModal}
+            onAddEvent={(month) => setModal({ mode: 'create-backlog', level: 'month', date: month })}
           />
         );
       case 'month':
         return (
           <MonthView
             currentDate={selectedDate}
-            onDateClick={setSelectedDate}
+            onDateClick={zoomToDay}
             onEditEvent={openEditModal}
+            onAddOnDay={(day) => setModal({ mode: 'create-day', day })}
           />
         );
       case 'week':
         return (
           <WeekView
             currentDate={selectedDate}
-            onDateClick={setSelectedDate}
+            onDateClick={zoomToDay}
             onEditEvent={openEditModal}
+            onAddOnDay={(day) => setModal({ mode: 'create-day', day })}
           />
         );
       case 'day':
-        return <DayView currentDate={selectedDate} onEditEvent={openEditModal} />;
+        return (
+          <DayView
+            currentDate={selectedDate}
+            onEditEvent={openEditModal}
+            onAddOnDay={(day) => setModal({ mode: 'create-day', day })}
+          />
+        );
     }
   };
 
@@ -151,13 +176,13 @@ export const CalendarView: React.FC = () => {
         {/* Sticky Navigation Header */}
         <div className="sticky top-0 z-50 bg-gradient-to-br from-purple-900/95 via-blue-900/95 to-indigo-900/95 backdrop-blur-md border-b border-white/10 p-4">
           <div className="max-w-7xl mx-auto">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               {/* Left: Navigation and View Title */}
-              <div className="flex items-center gap-6">
+              <div className="flex flex-wrap items-center gap-3 sm:gap-6">
                 <div className="flex items-center gap-2">
                   <button
                     onClick={navigatePrevious}
-                    className="px-3 py-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors text-white"
+                    className="min-h-[44px] min-w-[44px] px-3 py-2 bg-white/10 hover:bg-white/20 active:bg-white/25 rounded-lg transition-colors text-white touch-manipulation"
                     title="Previous"
                     aria-label="Previous period"
                   >
@@ -165,20 +190,20 @@ export const CalendarView: React.FC = () => {
                   </button>
                   <button
                     onClick={() => setSelectedDate(new Date())}
-                    className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors text-white"
+                    className="min-h-[44px] px-4 py-2 bg-white/10 hover:bg-white/20 active:bg-white/25 rounded-lg transition-colors text-white touch-manipulation"
                   >
                     Today
                   </button>
                   <button
                     onClick={navigateNext}
-                    className="px-3 py-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors text-white"
+                    className="min-h-[44px] min-w-[44px] px-3 py-2 bg-white/10 hover:bg-white/20 active:bg-white/25 rounded-lg transition-colors text-white touch-manipulation"
                     title="Next"
                     aria-label="Next period"
                   >
                     →
                   </button>
                 </div>
-                <h1 className="text-2xl font-bold text-white">{getViewTitle()}</h1>
+                <h1 className="text-lg sm:text-2xl font-bold text-white">{getViewTitle()}</h1>
               </div>
 
               {/* Right: Zoom Selector */}
@@ -187,21 +212,21 @@ export const CalendarView: React.FC = () => {
           </div>
         </div>
 
-        {/* Main Content */}
-        <div className="px-6 py-6 w-full overflow-hidden">
-          <div className="flex gap-6 w-full max-w-none">
+        {/* Main Content — sidebar stacks below the calendar on small screens */}
+        <div className="px-3 sm:px-6 py-4 sm:py-6 w-full overflow-hidden">
+          <div className="flex flex-col lg:flex-row gap-6 w-full max-w-none">
             {/* Calendar View */}
             <div className="flex-1 min-w-0">{renderCalendarView()}</div>
 
-            {/* Sticky Backlog Sidebar */}
-            <div className="flex-shrink-0 mr-0">
-              <div className="sticky top-24">
+            {/* Backlog Sidebar (sticky on large screens) */}
+            <div className="flex-shrink-0 w-full lg:w-auto">
+              <div className="lg:sticky lg:top-24">
                 <BacklogSidebar
                   level={viewType}
                   title={`${viewType[0].toUpperCase()}${viewType.slice(1)} Backlog`}
                   events={sidebarEvents}
                   inheritedEvents={sidebarInheritedEvents}
-                  onAddEvent={(level) => setModal({ mode: 'create', level })}
+                  onAddEvent={(level) => setModal({ mode: 'create-backlog', level, date: selectedDate })}
                   onEditEvent={openEditModal}
                   onDeleteEvent={handleDeleteEvent}
                 />
@@ -213,11 +238,14 @@ export const CalendarView: React.FC = () => {
         {modal && (
           <EventModal
             heading={
-              modal.mode === 'create'
+              modal.mode === 'create-backlog'
                 ? `New ${modal.level} backlog item`
-                : 'Edit event'
+                : modal.mode === 'create-day'
+                  ? `New event · ${format(modal.day, 'EEE, MMM d')}`
+                  : 'Edit event'
             }
             event={modal.mode === 'edit' ? modal.event : undefined}
+            scheduledDay={modal.mode === 'create-day' ? modal.day : undefined}
             onSave={handleModalSave}
             onDelete={modal.mode === 'edit' ? handleModalDelete : undefined}
             onClose={() => setModal(null)}

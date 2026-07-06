@@ -13,6 +13,8 @@ export interface EventFormValues {
 interface EventModalProps {
   heading: string;
   event?: Event;
+  /** Day the event is (or will be) scheduled on; enables the time fields */
+  scheduledDay?: Date;
   onSave: (values: EventFormValues) => void;
   onDelete?: () => void;
   onClose: () => void;
@@ -26,6 +28,7 @@ function timeOnDay(day: Date, hhmm: string): Date {
 export const EventModal: React.FC<EventModalProps> = ({
   heading,
   event,
+  scheduledDay: scheduledDayProp,
   onSave,
   onDelete,
   onClose,
@@ -36,7 +39,7 @@ export const EventModal: React.FC<EventModalProps> = ({
   const [end, setEnd] = useState(event?.endTime ? format(event.endTime, 'HH:mm') : '');
 
   // Time inputs only make sense once the event is scheduled on a day
-  const scheduledDay = event?.assignedDate;
+  const scheduledDay = scheduledDayProp ?? event?.assignedDate;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -64,7 +67,7 @@ export const EventModal: React.FC<EventModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-xl border border-white/20 bg-slate-900/90 p-6 shadow-2xl"
+        className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border border-white/20 bg-slate-900/90 p-6 shadow-2xl"
         style={{ backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }}
         onClick={(e) => e.stopPropagation()}
         role="dialog"

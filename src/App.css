@@ -24,6 +24,14 @@
   }
 }
 
+/* Touch drag support: a long-press starts a drag, so suppress the iOS
+   context callout and text selection on every draggable */
+[data-rfd-draggable-id] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 8px;

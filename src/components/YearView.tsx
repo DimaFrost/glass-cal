@@ -1,6 +1,7 @@
 import React from 'react';
 import { Droppable } from '@hello-pangea/dnd';
 import { format, startOfYear, endOfYear, eachMonthOfInterval } from 'date-fns';
+import { Plus } from 'lucide-react';
 import { useCalendarStore } from '../store/useCalendarStore';
 import { GlassCard } from './GlassCard';
 import { EventChip } from './EventChip';
@@ -11,9 +12,15 @@ interface YearViewProps {
   currentDate: Date;
   onDateClick: (date: Date) => void;
   onEditEvent: (event: Event) => void;
+  onAddEvent: (month: Date) => void;
 }
 
-export const YearView: React.FC<YearViewProps> = ({ currentDate, onDateClick, onEditEvent }) => {
+export const YearView: React.FC<YearViewProps> = ({
+  currentDate,
+  onDateClick,
+  onEditEvent,
+  onAddEvent,
+}) => {
   const events = useCalendarStore((state) => state.events);
   const months = eachMonthOfInterval({
     start: startOfYear(currentDate),
@@ -21,7 +28,7 @@ export const YearView: React.FC<YearViewProps> = ({ currentDate, onDateClick, on
   });
 
   return (
-    <div className="grid grid-cols-4 gap-4">
+    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4">
       {months.map((month) => {
         // Month cards show month-level items; year-level items live in the sidebar
         const monthBacklog = backlogEvents(events, 'month', month);
@@ -35,18 +42,30 @@ export const YearView: React.FC<YearViewProps> = ({ currentDate, onDateClick, on
                 ref={provided.innerRef}
                 {...provided.droppableProps}
                 className={`
-                  p-4 cursor-pointer transition-all duration-300 min-h-[150px]
+                  p-3 md:p-4 cursor-pointer transition-all duration-300
+                  min-h-[120px] md:min-h-[150px] touch-manipulation
                   ${snapshot.isDraggingOver ? 'bg-white/20 border-2 border-dashed border-white/40' : ''}
-                  hover:bg-white/15
+                  hover:bg-white/15 active:bg-white/20
                 `}
                 onClick={() => onDateClick(month)}
               >
-                <div className="text-center mb-3">
-                  <h3 className="text-lg font-semibold text-white">{format(month, 'MMM')}</h3>
-                  <p className="text-xs text-white/60">Month Backlog</p>
+                <div className="flex items-center justify-between mb-2 md:mb-3">
+                  <h3 className="text-base md:text-lg font-semibold text-white select-none">
+                    {format(month, 'MMM')}
+                  </h3>
+                  <button
+                    aria-label={`Add ${format(month, 'MMMM')} backlog item`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAddEvent(month);
+                    }}
+                    className="flex flex-shrink-0 items-center justify-center w-7 h-7 rounded-md text-white/30 hover:text-white hover:bg-white/20 active:bg-white/25 transition-colors touch-manipulation"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
                 </div>
 
-                <div className="min-h-[100px] space-y-1">
+                <div className="space-y-1">
                   {monthBacklog.map((event, index) => (
                     <EventChip
                       key={event.id}
@@ -56,12 +75,6 @@ export const YearView: React.FC<YearViewProps> = ({ currentDate, onDateClick, on
                       className="p-2"
                     />
                   ))}
-
-                  {monthBacklog.length === 0 && (
-                    <div className="text-xs text-white/40 text-center py-4">
-                      Drop year backlog items here
-                    </div>
-                  )}
                 </div>
                 {provided.placeholder}
               </GlassCard>

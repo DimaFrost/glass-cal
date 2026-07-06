@@ -26,8 +26,9 @@ export const EventChip: React.FC<EventChipProps> = ({ event, index, onClick, cla
           }}
           title={event.title}
           className={`
-            text-xs p-1 bg-white/20 rounded text-white truncate cursor-grab
-            hover:bg-white/30 transition-colors
+            text-xs px-2 py-1.5 min-h-[28px] bg-white/20 rounded text-white truncate
+            cursor-grab select-none touch-manipulation
+            hover:bg-white/30 active:bg-white/30 transition-colors
             ${snapshot.isDragging ? 'opacity-70' : ''}
             ${className}
           `}
