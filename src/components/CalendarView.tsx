@@ -1,5 +1,6 @@
-import React from 'react';
-import { DragDropContext, DropResult } from 'react-beautiful-dnd';
+import React, { useState } from 'react';
+import { DragDropContext, DropResult } from '@hello-pangea/dnd';
+import { format, startOfWeek, endOfWeek, parseISO, isValid } from 'date-fns';
 import { useCalendarStore } from '../store/useCalendarStore';
 import { ZoomSelector } from './ZoomSelector';
 import { YearView } from './YearView';
@@ -7,280 +8,249 @@ import { MonthView } from './MonthView';
 import { WeekView } from './WeekView';
 import { DayView } from './DayView';
 import { BacklogSidebar } from './BacklogSidebar';
-import { Event, EventLevel } from '../types';
-import { format, startOfWeek, endOfWeek } from 'date-fns';
+import { EventModal, EventFormValues } from './EventModal';
+import { Event, BacklogLevel } from '../types';
+import { WEEK_OPTIONS } from '../lib/dates';
+import { backlogEvents, inheritedBacklogEvents } from '../lib/eventQueries';
+
+const SIDEBAR_DROP_PATTERN = /^sidebar-(year|month|week|day)$/;
+const CELL_DROP_PATTERN = /^cell-(day|week|month)-(\d{4}-\d{2}-\d{2})$/;
+
+type ModalState =
+  | { mode: 'create-backlog'; level: BacklogLevel; date: Date }
+  | { mode: 'create-day'; day: Date }
+  | { mode: 'edit'; event: Event }
+  | null;
 
 export const CalendarView: React.FC = () => {
-  const {
-    currentView,
-    selectedDate,
-    getBacklogEvents,
-    getMonthBacklogEventsOnly,
-    getWeekBacklogEventsOnly,
-    assignEventToDay,
-    moveEventToBacklog,
-    moveEventToBacklogLevel,
-    addEvent,
-    updateEvent,
-    setCurrentView,
-    setSelectedDate,
-    navigatePrevious,
-    navigateNext
-  } = useCalendarStore();
+  const events = useCalendarStore((state) => state.events);
+  const viewType = useCalendarStore((state) => state.viewType);
+  const selectedDate = useCalendarStore((state) => state.selectedDate);
+  const addEvent = useCalendarStore((state) => state.addEvent);
+  const addScheduledEvent = useCalendarStore((state) => state.addScheduledEvent);
+  const updateEvent = useCalendarStore((state) => state.updateEvent);
+  const deleteEvent = useCalendarStore((state) => state.deleteEvent);
+  const assignEventToDay = useCalendarStore((state) => state.assignEventToDay);
+  const moveEventToBacklog = useCalendarStore((state) => state.moveEventToBacklog);
+  const setViewType = useCalendarStore((state) => state.setViewType);
+  const setSelectedDate = useCalendarStore((state) => state.setSelectedDate);
+  const navigatePrevious = useCalendarStore((state) => state.navigatePrevious);
+  const navigateNext = useCalendarStore((state) => state.navigateNext);
+
+  const [modal, setModal] = useState<ModalState>(null);
 
   const handleDragEnd = (result: DropResult) => {
     if (!result.destination) return;
 
-    const { draggableId, destination } = result;
-    const destinationId = destination.droppableId;
+    const eventId = result.draggableId;
+    const destinationId = result.destination.droppableId;
 
-    // Handle different drop targets
-    if (destinationId.startsWith('day-')) {
-      // Dropped on a specific day - assign event to that day
-      const dayString = destinationId.replace('day-', '');
-      const targetDate = new Date(dayString);
-      assignEventToDay(draggableId, targetDate);
-    } else if (destinationId.startsWith('month-')) {
-      // Dropped on month container in Year view - move to month backlog
-      const monthString = destinationId.replace('month-', '');
-      const monthStart = new Date(monthString + '-01'); // Convert YYYY-MM to Date
-      moveEventToBacklogLevel(draggableId, 'month', undefined, monthStart);
-    } else if (destinationId.startsWith('week-backlog-')) {
-      // Dropped on week backlog - move to week backlog
-      const weekStartString = destinationId.replace('week-backlog-', '');
-      const weekStart = new Date(weekStartString);
-      
-      // Check if the event is already in the correct week backlog
-      const event = useCalendarStore.getState().events.find(e => e.id === draggableId);
-      if (event && event.backlogLevel === 'week' && event.weekStart && 
-          format(event.weekStart, 'yyyy-MM-dd') === format(weekStart, 'yyyy-MM-dd')) {
-        // Event is already in the correct week backlog, no need to update
-        return;
-      }
-      
-      moveEventToBacklogLevel(draggableId, 'week', weekStart);
-    } else if (destinationId.startsWith('day-backlog-')) {
-      // Dropped on day backlog - move to day backlog
-      
-      // Check if the event is already in the day backlog
-      const event = useCalendarStore.getState().events.find(e => e.id === draggableId);
-      if (event && event.backlogLevel === 'day' && !event.assignedDate) {
-        // Event is already in the day backlog, no need to update
-        return;
-      }
-      
-      moveEventToBacklogLevel(draggableId, 'day');
-    } else if (destinationId.endsWith('-backlog')) {
-      // Dropped on main backlog sidebar - move to current level backlog
-      const level = destinationId.replace('-backlog', '') as EventLevel;
-      
-      // For month level, we need to preserve or set the monthStart
-      if (level === 'month') {
-        moveEventToBacklogLevel(draggableId, 'month', undefined, selectedDate);
-      } else {
-        moveEventToBacklog(draggableId, level);
-      }
+    const sidebarMatch = destinationId.match(SIDEBAR_DROP_PATTERN);
+    if (sidebarMatch) {
+      // Sidebar drop: move to the current level's backlog, anchored to the viewed period
+      moveEventToBacklog(eventId, sidebarMatch[1] as BacklogLevel, selectedDate);
+      return;
+    }
+
+    const cellMatch = destinationId.match(CELL_DROP_PATTERN);
+    if (!cellMatch) return;
+
+    // parseISO parses date-only strings in local time (new Date() would use UTC)
+    const target = parseISO(cellMatch[2]);
+    if (!isValid(target)) return;
+
+    if (cellMatch[1] === 'day') {
+      assignEventToDay(eventId, target);
+    } else {
+      moveEventToBacklog(eventId, cellMatch[1] as BacklogLevel, target);
     }
   };
 
-  const handleAddEvent = (level: EventLevel) => {
-    const title = prompt('Event title:');
-    if (!title) return;
-
-    const description = prompt('Event description (optional):');
-
-    addEvent({
-      title,
-      description: description || undefined,
-      backlogLevel: level
-    });
-  };
-
-  const handleEditEvent = (event: Event) => {
-    const newTitle = prompt('Event title:', event.title);
-    if (newTitle === null) return;
-
-    const newDescription = prompt('Event description:', event.description || '');
-
-    updateEvent(event.id, {
-      title: newTitle,
-      description: newDescription || undefined
-    });
-  };
-
-  const getCurrentLevelEvents = () => {
-    const level = currentView.type;
-    
-    try {
-      switch (level) {
-        case 'year':
-          // For year view, show ALL year-level items regardless of when they were created
-          return getBacklogEvents('year') || [];
-        case 'month':
-          // For month view, show only native month-level events
-          return getMonthBacklogEventsOnly(selectedDate) || [];
-        case 'week':
-          // For week view, show only native week-level events
-          const weekStart = startOfWeek(selectedDate, { weekStartsOn: 1 });
-          return getWeekBacklogEventsOnly(weekStart) || [];
-        case 'day':
-          // For day view, show only native day-level events for this specific day
-          const dayLevelEvents = getBacklogEvents('day') || [];
-          return dayLevelEvents.filter(event => 
-            format(event.createdAt, 'yyyy-MM-dd') === format(selectedDate, 'yyyy-MM-dd')
-          );
-        default:
-          return [];
-      }
-    } catch (error) {
-      console.error('Error in getCurrentLevelEvents:', error);
-      return [];
+  const handleDeleteEvent = (event: Event) => {
+    if (window.confirm(`Delete "${event.title}"?`)) {
+      deleteEvent(event.id);
     }
   };
 
+  const handleModalSave = (values: EventFormValues) => {
+    if (!modal) return;
+    if (modal.mode === 'create-backlog') {
+      addEvent({
+        title: values.title,
+        description: values.description,
+        level: modal.level,
+        date: modal.date,
+      });
+    } else if (modal.mode === 'create-day') {
+      addScheduledEvent({ ...values, date: modal.day });
+    } else {
+      updateEvent(modal.event.id, values);
+    }
+    setModal(null);
+  };
 
-  const getCurrentLevelTitle = () => {
-    switch (currentView.type) {
+  const handleModalDelete = () => {
+    if (modal?.mode !== 'edit') return;
+    if (window.confirm(`Delete "${modal.event.title}"?`)) {
+      deleteEvent(modal.event.id);
+      setModal(null);
+    }
+  };
+
+  const openEditModal = (event: Event) => setModal({ mode: 'edit', event });
+
+  // Tapping a period zooms into it — the progressive-refinement flow from the
+  // original concept (year -> month -> week -> day)
+  const zoomToDay = (date: Date) => {
+    setSelectedDate(date);
+    setViewType('day');
+  };
+
+  const zoomToMonth = (date: Date) => {
+    setSelectedDate(date);
+    setViewType('month');
+  };
+
+  const sidebarEvents = backlogEvents(events, viewType, selectedDate);
+  const sidebarInheritedEvents = inheritedBacklogEvents(events, viewType, selectedDate);
+
+  const getViewTitle = () => {
+    switch (viewType) {
       case 'year':
-        return 'Year Backlog';
+        return format(selectedDate, 'yyyy');
       case 'month':
-        return 'Month Backlog';
-      case 'week':
-        return 'Week Backlog';
+        return format(selectedDate, 'MMMM yyyy');
+      case 'week': {
+        const weekStart = startOfWeek(selectedDate, WEEK_OPTIONS);
+        const weekEnd = endOfWeek(selectedDate, WEEK_OPTIONS);
+        return `${format(weekStart, 'MMM d')} - ${format(weekEnd, 'MMM d, yyyy')}`;
+      }
       case 'day':
-        return 'Day Backlog';
-      default:
-        return 'Backlog';
+        return format(selectedDate, 'EEEE, MMMM d, yyyy');
     }
   };
 
   const renderCalendarView = () => {
-    switch (currentView.type) {
+    switch (viewType) {
       case 'year':
         return (
           <YearView
             currentDate={selectedDate}
-            onDateClick={setSelectedDate}
+            onDateClick={zoomToMonth}
+            onEditEvent={openEditModal}
+            onAddEvent={(month) => setModal({ mode: 'create-backlog', level: 'month', date: month })}
           />
         );
       case 'month':
         return (
           <MonthView
             currentDate={selectedDate}
-            onDateClick={setSelectedDate}
+            onDateClick={zoomToDay}
+            onEditEvent={openEditModal}
+            onAddOnDay={(day) => setModal({ mode: 'create-day', day })}
           />
         );
       case 'week':
         return (
           <WeekView
             currentDate={selectedDate}
-            onDateClick={setSelectedDate}
+            onDateClick={zoomToDay}
+            onEditEvent={openEditModal}
+            onAddOnDay={(day) => setModal({ mode: 'create-day', day })}
           />
         );
       case 'day':
         return (
           <DayView
             currentDate={selectedDate}
+            onEditEvent={openEditModal}
+            onAddOnDay={(day) => setModal({ mode: 'create-day', day })}
           />
         );
-      default:
-        return null;
-    }
-  };
-
-  const getViewTitle = () => {
-    try {
-      if (!selectedDate || !(selectedDate instanceof Date) || isNaN(selectedDate.getTime())) {
-        return 'Invalid Date';
-      }
-      
-      switch (currentView.type) {
-        case 'year':
-          return format(selectedDate, 'yyyy');
-        case 'month':
-          return format(selectedDate, 'MMMM yyyy');
-        case 'week':
-          const weekStart = startOfWeek(selectedDate, { weekStartsOn: 1 });
-          const weekEnd = endOfWeek(selectedDate, { weekStartsOn: 1 });
-          return `${format(weekStart, 'MMM d')} - ${format(weekEnd, 'MMM d, yyyy')}`;
-        case 'day':
-          return format(selectedDate, 'EEEE, MMMM d, yyyy');
-        default:
-          return '';
-      }
-    } catch (error) {
-      console.error('Error in getViewTitle:', error);
-      return 'Error';
     }
   };
 
   return (
     <DragDropContext onDragEnd={handleDragEnd}>
-      <div className="min-h-screen bg-gradient-to-br from-purple-900 via-blue-900 to-indigo-900 drag-drop-context w-full overflow-x-hidden">
+      <div className="min-h-screen bg-gradient-to-br from-purple-900 via-blue-900 to-indigo-900 w-full overflow-x-hidden">
         {/* Sticky Navigation Header */}
         <div className="sticky top-0 z-50 bg-gradient-to-br from-purple-900/95 via-blue-900/95 to-indigo-900/95 backdrop-blur-md border-b border-white/10 p-4">
           <div className="max-w-7xl mx-auto">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               {/* Left: Navigation and View Title */}
-              <div className="flex items-center gap-6">
+              <div className="flex flex-wrap items-center gap-3 sm:gap-6">
                 <div className="flex items-center gap-2">
                   <button
                     onClick={navigatePrevious}
-                    className="px-3 py-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors text-white"
+                    className="min-h-[44px] min-w-[44px] px-3 py-2 bg-white/10 hover:bg-white/20 active:bg-white/25 rounded-lg transition-colors text-white touch-manipulation"
                     title="Previous"
+                    aria-label="Previous period"
                   >
                     ←
                   </button>
                   <button
                     onClick={() => setSelectedDate(new Date())}
-                    className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors text-white"
+                    className="min-h-[44px] px-4 py-2 bg-white/10 hover:bg-white/20 active:bg-white/25 rounded-lg transition-colors text-white touch-manipulation"
                   >
                     Today
                   </button>
                   <button
                     onClick={navigateNext}
-                    className="px-3 py-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors text-white"
+                    className="min-h-[44px] min-w-[44px] px-3 py-2 bg-white/10 hover:bg-white/20 active:bg-white/25 rounded-lg transition-colors text-white touch-manipulation"
                     title="Next"
+                    aria-label="Next period"
                   >
                     →
                   </button>
                 </div>
-                <h1 className="text-2xl font-bold text-white">
-                  {getViewTitle()}
-                </h1>
+                <h1 className="text-lg sm:text-2xl font-bold text-white">{getViewTitle()}</h1>
               </div>
-              
+
               {/* Right: Zoom Selector */}
-              <ZoomSelector
-                currentView={currentView}
-                onViewChange={setCurrentView}
-              />
+              <ZoomSelector viewType={viewType} onViewChange={setViewType} />
             </div>
           </div>
         </div>
 
-        {/* Main Content */}
-        <div className="px-6 py-6 w-full overflow-hidden">
-          <div className="flex gap-6 w-full max-w-none">
+        {/* Main Content — sidebar stacks below the calendar on small screens */}
+        <div className="px-3 sm:px-6 py-4 sm:py-6 w-full overflow-hidden">
+          <div className="flex flex-col lg:flex-row gap-6 w-full max-w-none">
             {/* Calendar View */}
-            <div className="flex-1 min-w-0">
-              {renderCalendarView()}
-            </div>
+            <div className="flex-1 min-w-0">{renderCalendarView()}</div>
 
-            {/* Sticky Backlog Sidebar */}
-            <div className="flex-shrink-0 mr-0">
-              <div className="sticky top-24">
+            {/* Backlog Sidebar (sticky on large screens) */}
+            <div className="flex-shrink-0 w-full lg:w-auto">
+              <div className="lg:sticky lg:top-24">
                 <BacklogSidebar
-                  level={currentView.type}
-                  title={getCurrentLevelTitle()}
-                  events={getCurrentLevelEvents()}
-                  onAddEvent={handleAddEvent}
-                  onEditEvent={handleEditEvent}
+                  level={viewType}
+                  title={`${viewType[0].toUpperCase()}${viewType.slice(1)} Backlog`}
+                  events={sidebarEvents}
+                  inheritedEvents={sidebarInheritedEvents}
+                  onAddEvent={(level) => setModal({ mode: 'create-backlog', level, date: selectedDate })}
+                  onEditEvent={openEditModal}
+                  onDeleteEvent={handleDeleteEvent}
                 />
               </div>
             </div>
           </div>
         </div>
+
+        {modal && (
+          <EventModal
+            heading={
+              modal.mode === 'create-backlog'
+                ? `New ${modal.level} backlog item`
+                : modal.mode === 'create-day'
+                  ? `New event · ${format(modal.day, 'EEE, MMM d')}`
+                  : 'Edit event'
+            }
+            event={modal.mode === 'edit' ? modal.event : undefined}
+            scheduledDay={modal.mode === 'create-day' ? modal.day : undefined}
+            onSave={handleModalSave}
+            onDelete={modal.mode === 'edit' ? handleModalDelete : undefined}
+            onClose={() => setModal(null)}
+          />
+        )}
       </div>
     </DragDropContext>
   );
